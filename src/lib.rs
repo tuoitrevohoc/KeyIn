@@ -267,6 +267,19 @@ fn search_pinyin(key: &str) -> Vec<String> {
 /// Fewest-syllable split of lowercase `key` into Pinyin syllables, where the
 /// last piece may be an unfinished syllable. Returns the end of each piece.
 fn pinyin_segments(key: &str) -> Option<Vec<usize>> {
+    // Fewest syllables first; among equally short splits, fewest syllables
+    // starting with a vowel (hen'gao'xing, not heng'ao'xing).
+    fn cost(key: &str, start: usize, path: &[usize]) -> (usize, usize) {
+        let mut vowels = 0;
+        let mut at = start;
+        for &end in path {
+            if matches!(key.as_bytes()[at], b'a' | b'e' | b'o') {
+                vowels += 1;
+            }
+            at = end;
+        }
+        (path.len(), vowels)
+    }
     let mut paths: Vec<Option<Vec<usize>>> = vec![None; key.len() + 1];
     paths[key.len()] = Some(Vec::new());
     for start in (0..key.len()).rev() {
@@ -279,7 +292,7 @@ fn pinyin_segments(key: &str) -> Option<Vec<usize>> {
                 path.extend(suffix);
                 if paths[start]
                     .as_ref()
-                    .is_none_or(|old| path.len() < old.len())
+                    .is_none_or(|old| cost(key, start, &path) < cost(key, start, old))
                 {
                     paths[start] = Some(path);
                 }
@@ -819,6 +832,9 @@ mod tests {
             ("nihaol", "ni'hao'l"),
             ("nihao'", "ni'hao'"),
             ("zzzzzz", "zzzzzz"),
+            ("hengaoxing", "hen'gao'xing"),
+            ("tiananmen", "tian'an'men"),
+            ("wohengaoxingrenshini", "wo'hen'gao'xing'ren'shi'ni"),
         ] {
             assert_eq!(pinyin_preedit(raw), expected, "{raw}");
             assert_eq!(compose(raw, 3).lines().nth(1), Some(expected), "{raw}");
